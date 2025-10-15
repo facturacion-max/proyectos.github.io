@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rastreador de Proyectos y Tiempo</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Configuración de fuente y estilos personalizados para la aplicación */
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fb; }
+        .timer-display { font-variant-numeric: tabular-nums; }
+        /* Animación simple para los botones */
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); }
+        .btn-stop { transition: all 0.2s ease-in-out; }
+    </style>
+    <!-- Configuración para usar la fuente Inter -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="p-4 sm:p-8 min-h-screen">
+
+    <div id="loading-overlay" class="fixed inset-0 bg-gray-100 bg-opacity-90 flex items-center justify-center z-50">
+        <div class="flex flex-col items-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+            <p class="mt-4 text-indigo-600 font-semibold">Cargando aplicación y autenticando...</p>
+        </div>
+    </div>
+
+    <div id="app-container" class="max-w-6xl mx-auto opacity-0 transition-opacity duration-500">
+        <header class="mb-8">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-1">Rastreador de Actividades y Tiempo</h1>
+            <p class="text-lg text-gray-500">Controla el tiempo invertido en tus proyectos, incluyendo cliente y reportes facturables.</p>
+        </header>
+
+        <!-- Sección de Proyectos y Entrada de Tiempo -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            
+            <!-- Columna de Proyectos -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg h-full">
+                <h2 class="text-2xl font-bold mb-4 text-indigo-700 flex items-center">
+                    Proyectos
+                </h2>
+                <div class="mb-4 space-y-2">
+                    <input type="text" id="new-project-name" placeholder="Nombre del proyecto (Ej: Web Corporativa)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                    <input type="text" id="client-name-input" placeholder="Nombre del cliente (Ej: Acme Corp)" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                    <button onclick="addProject()" class="mt-2 w-full btn-primary bg-indigo-600 text-white p-3 rounded-lg font-semibold transition duration-200 shadow-md hover:bg-indigo-700">
+                        Agregar Proyecto
+                    </button>
+                </div>
+                
+                <h3 class="text-xl font-semibold mb-3 text-gray-700 border-b pb-2">Lista de Proyectos</h3>
+                <div id="projects-list" class="space-y-3 max-h-64 overflow-y-auto pr-2">
+                    <!-- Los proyectos se cargarán aquí -->
+                    <p class="text-gray-400 text-sm italic">Cargando proyectos...</p>
+                </div>
+            </div>
+            
+            <!-- Columna de Control de Tiempo -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold mb-4 text-green-700 flex items-center">
+                    Control de Tiempo
+                </h2>
+                
+                <div class="space-y-4">
+                    <!-- Selección de Proyecto -->
+                    <div>
+                        <label for="project-select" class="block text-sm font-medium text-gray-700 mb-1">Selecciona Proyecto</label>
+                        <select id="project-select" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-green-500 focus:border-green-500">
+                            <option value="" disabled selected>-- Seleccionar --</option>
+                        </select>
+                    </div>
+
+                    <!-- Descripción de Actividad -->
+                    <div>
+                        <label for="task-description" class="block text-sm font-medium text-gray-700 mb-1">Descripción de la Actividad (Obligatorio)</label>
+                        <input type="text" id="task-description" placeholder="Ej: Desarrollar componente de login" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                    </div>
+                </div>
+
+                <!-- Display del Temporizador y Controles -->
+                <div class="mt-6 flex flex-col items-center p-6 bg-gray-50 rounded-xl border border-gray-200">
+                    <div class="flex items-center justify-between w-full mb-4">
+                        <label class="flex items-center space-x-2 text-gray-700 font-medium">
+                            <input type="checkbox" id="is-billable-checkbox" class="h-5 w-5 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                            <span>¿Es Facturable?</span>
+                        </label>
+                    </div>
+                    
+                    <div id="timer-display" class="timer-display text-6xl font-extrabold text-gray-800 mb-4">00:00:00</div>
+                    
+                    <button id="timer-control-btn" onclick="toggleTimer()" 
+                        class="w-full sm:w-64 p-4 rounded-full font-bold text-lg transition duration-300 shadow-xl 
+                        bg-green-600 text-white hover:bg-green-700 disabled:bg-gray-400"
+                        disabled>
+                        Iniciar Tarea
+                    </button>
+                    
+                    <p id="current-task-info" class="mt-3 text-center text-sm text-gray-600 h-5">
+                        <!-- Información de la tarea actual -->
+                    </p>
+
+                    <!-- Mensaje de error / información -->
+                    <div id="message-box" class="mt-4 text-sm text-red-600 h-4"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Sección de Resumen de Tiempos (Reporte) -->
+        <div class="bg-indigo-50 p-6 rounded-xl shadow-lg mb-8 border border-indigo-200">
+            <h2 class="text-2xl font-bold mb-4 text-indigo-800">Resumen de Tiempos (Reporte)</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                <!-- Tiempo Real Total -->
+                <div class="bg-white p-4 rounded-lg shadow-md border-b-4 border-indigo-500">
+                    <p class="text-xs font-semibold uppercase text-gray-500">Tiempo Real Total (H:MM)</p>
+                    <p id="summary-total-hms" class="text-2xl font-bold text-gray-800 mt-1">00:00:00</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md border-b-4 border-indigo-500">
+                    <p class="text-xs font-semibold uppercase text-gray-500">Tiempo Real Total (Días)</p>
+                    <p id="summary-total-days" class="text-2xl font-bold text-gray-800 mt-1">0.00</p>
+                </div>
+
+                <!-- Tiempo Facturable -->
+                <div class="bg-white p-4 rounded-lg shadow-md border-b-4 border-green-500">
+                    <p class="text-xs font-semibold uppercase text-gray-500">A Facturar (H:MM)</p>
+                    <p id="summary-billable-hms" class="text-2xl font-bold text-green-700 mt-1">00:00:00</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md border-b-4 border-green-500">
+                    <p class="text-xs font-semibold uppercase text-gray-500">A Facturar (Días)</p>
+                    <p id="summary-billable-days" class="text-2xl font-bold text-green-700 mt-1">0.00</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección de Registros de Tiempo (Log) -->
+        <div class="bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-2xl font-bold mb-4 text-teal-700 flex items-center">
+                Registros de Tiempo
+            </h2>
+            
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead>
+                        <tr class="bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            <th class="px-3 py-3 w-1/6">Cliente</th>
+                            <th class="px-3 py-3 w-1/6">Proyecto</th>
+                            <th class="px-3 py-3 w-1/4">Actividad</th>
+                            <th class="px-3 py-3 w-1/12 text-center">Facturable</th>
+                            <th class="px-3 py-3 w-1/12 text-center">Duración (H:MM)</th>
+                            <th class="px-3 py-3 w-1/6 hidden sm:table-cell">Colaborador (ID)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="time-logs" class="bg-white divide-y divide-gray-200">
+                        <!-- Los registros de tiempo se cargarán aquí -->
+                        <tr><td colspan="6" class="p-4 text-center text-gray-500">No hay registros de tiempo todavía.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <p id="user-id-display" class="mt-4 text-xs text-gray-400">ID de Usuario: </p>
+        </div>
+
+    </div>
+
+    <!-- Scripts de Firebase y Lógica de la Aplicación -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, addDoc, serverTimestamp, setDoc, query, orderBy, getDocs, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Configuración e Inicialización de Firebase ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        let projects = []; // Almacena { id, name, clientName }
+        let currentTimer = null;
+        let timerStartTime = null;
+        let elapsedSeconds = 0;
+        let isRunning = false;
+        let currentLogId = null;
+
+        // Elementos del DOM
+        const appContainer = document.getElementById('app-container');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const projectsListEl = document.getElementById('projects-list');
+        const projectSelectEl = document.getElementById('project-select');
+        const taskDescriptionEl = document.getElementById('task-description');
+        const timerDisplayEl = document.getElementById('timer-display');
+        const timerControlBtn = document.getElementById('timer-control-btn');
+        const currentTaskInfoEl = document.getElementById('current-task-info');
+        const timeLogsEl = document.getElementById('time-logs');
+        const messageBoxEl = document.getElementById('message-box');
+        const isBillableCheckbox = document.getElementById('is-billable-checkbox');
+        const clientNameInput = document.getElementById('client-name-input');
+        const newProjectNameInput = document.getElementById('new-project-name');
+
+        // Resumen
+        const summaryTotalHmsEl = document.getElementById('summary-total-hms');
+        const summaryTotalDaysEl = document.getElementById('summary-total-days');
+        const summaryBillableHmsEl = document.getElementById('summary-billable-hms');
+        const summaryBillableDaysEl = document.getElementById('summary-billable-days');
+        
+        // --- Utilidades de Firestore ---
+        /** Obtiene la ruta de colección privada para un usuario. */
+        const getUserCollectionPath = (collectionName) => {
+            return `/artifacts/${appId}/users/${userId}/${collectionName}`;
+        };
+
+        // Inicializar
+        try {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('Debug'); // Habilitar logs de debug de Firestore
+            
+            // 1. Manejar autenticación
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                } else {
+                    // Si no hay token inicial, intentamos el inicio de sesión anónimo
+                    if (!initialAuthToken) {
+                        try {
+                            const userCredential = await signInAnonymously(auth);
+                            userId = userCredential.user.uid;
+                        } catch (error) {
+                            console.error("Error signing in anonymously:", error);
+                            messageBoxEl.textContent = "Error de autenticación. Consulta la consola.";
+                        }
+                    }
+                }
+                
+                // Si ya tenemos el userId (ya sea por token o anónimo)
+                if (userId) {
+                    document.getElementById('user-id-display').textContent = `ID de Usuario (Colaborador): ${userId}`;
+                    isAuthReady = true;
+                    console.log("Auth Ready. User ID:", userId);
+                    
+                    // Cargar proyectos y logs después de la autenticación
+                    setupRealtimeListeners();
+                    
+                    // Ocultar overlay de carga y mostrar la app
+                    loadingOverlay.classList.add('hidden');
+                    appContainer.classList.remove('opacity-0');
+                    
+                    // Habilitar el botón de control si las dependencias existen
+                    updateTimerControls();
+                }
+            });
+
+            // Usar token de autenticación personalizado si está disponible
+            if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+            }
+            
+        } catch (error) {
+            console.error("Error al inicializar Firebase:", error);
+            loadingOverlay.classList.add('hidden');
+            messageBoxEl.textContent = "Error fatal: No se pudo conectar a Firebase. Consulta la consola.";
+        }
+
+        // --- Lógica del Temporizador y Utilidades de Tiempo ---
+
+        /** Formatea segundos a HH:MM:SS */
+        function formatTime(totalSeconds) {
+            const h = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+            const m = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+            const s = String(totalSeconds % 60).padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+        
+        /** Convierte segundos a días (asumiendo 8 horas laborables por día). */
+        function secondsToDays(totalSeconds) {
+            const hours = totalSeconds / 3600;
+            // Días = Horas / 8 horas laborables por día
+            const days = hours / 8; 
+            return days.toFixed(2);
+        }
+
+        /** Actualiza la pantalla del temporizador y el estado del botón */
+        function updateTimerDisplay() {
+            if (isRunning && timerStartTime) {
+                elapsedSeconds = Math.floor((Date.now() - timerStartTime) / 1000);
+            }
+            timerDisplayEl.textContent = formatTime(elapsedSeconds);
+        }
+        
+        /** Comprueba si se puede iniciar/detener el temporizador y actualiza el botón. */
+        function updateTimerControls() {
+            const selectedProjectId = projectSelectEl.value;
+            const taskDescription = taskDescriptionEl.value.trim();
+
+            if (isRunning) {
+                timerControlBtn.disabled = false;
+                timerControlBtn.textContent = 'Detener Tarea';
+                timerControlBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                timerControlBtn.classList.add('bg-red-600', 'hover:bg-red-700', 'btn-stop');
+                taskDescriptionEl.disabled = true;
+                projectSelectEl.disabled = true;
+                isBillableCheckbox.disabled = true;
+                messageBoxEl.textContent = '';
+                
+            } else {
+                const canStart = selectedProjectId && taskDescription && projects.length > 0;
+                timerControlBtn.disabled = !canStart;
+                timerControlBtn.textContent = canStart ? 'Iniciar Tarea' : 'Selecciona Proyecto y Actividad';
+                timerControlBtn.classList.remove('bg-red-600', 'hover:bg-red-700', 'btn-stop');
+                timerControlBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                taskDescriptionEl.disabled = false;
+                projectSelectEl.disabled = false;
+                isBillableCheckbox.disabled = false;
+            }
+        }
+        
+        /** Maneja el inicio o la detención del temporizador. */
+        window.toggleTimer = async () => {
+            if (!isAuthReady) {
+                messageBoxEl.textContent = "Error: Autenticación no completada.";
+                return;
+            }
+
+            if (isRunning) {
+                // DETENER EL TEMPORIZADOR
+                clearInterval(currentTimer);
+                isRunning = false;
+                const endTime = serverTimestamp();
+                
+                // Guardar la entrada final en Firestore
+                if (currentLogId) {
+                    try {
+                        const logRef = doc(db, getUserCollectionPath('logs'), currentLogId);
+                        await setDoc(logRef, {
+                            durationSeconds: elapsedSeconds,
+                            endTime: endTime,
+                        }, { merge: true });
+
+                        console.log("Log finalizado y guardado:", currentLogId);
+                        currentLogId = null;
+                        
+                        // Limpiar el estado de la UI después de guardar
+                        currentTaskInfoEl.textContent = "Tarea detenida. Registro guardado.";
+                        projectSelectEl.value = '';
+                        taskDescriptionEl.value = '';
+                        isBillableCheckbox.checked = false; // Reset billable checkbox
+                        elapsedSeconds = 0;
+                        updateTimerDisplay(); // Reset display to 00:00:00
+
+                    } catch (e) {
+                        console.error("Error al actualizar el log:", e);
+                        messageBoxEl.textContent = "Error al guardar el registro final.";
+                    }
+                }
+
+            } else {
+                // INICIAR EL TEMPORIZADOR
+                const projectId = projectSelectEl.value;
+                const taskDescription = taskDescriptionEl.value.trim();
+                const isBillable = isBillableCheckbox.checked;
+
+                if (!projectId || !taskDescription) {
+                    messageBoxEl.textContent = "¡Error! Debes seleccionar un proyecto y escribir una actividad.";
+                    return;
+                }
+                
+                // Resetear y empezar
+                timerStartTime = Date.now();
+                elapsedSeconds = 0;
+                isRunning = true;
+                
+                // Crear el registro inicial en Firestore
+                try {
+                    const logData = {
+                        projectId: projectId,
+                        task: taskDescription,
+                        isBillable: isBillable, // Incluir estado de facturación
+                        startTime: serverTimestamp(),
+                        durationSeconds: 0, // Se actualizará al detener
+                        userId: userId, // Colaborador
+                    };
+
+                    const docRef = await addDoc(collection(db, getUserCollectionPath('logs')), logData);
+                    currentLogId = docRef.id;
+                    
+                    const project = projects.find(p => p.id === projectId);
+                    const projectName = project?.name || 'Desconocido';
+                    const billableStatus = isBillable ? ' (FACTURABLE)' : '';
+                    currentTaskInfoEl.textContent = `Grabando: ${taskDescription} (${projectName})${billableStatus}`;
+                    
+                    // Iniciar el intervalo de actualización
+                    currentTimer = setInterval(updateTimerDisplay, 1000);
+                    
+                } catch (e) {
+                    console.error("Error al crear el log inicial:", e);
+                    messageBoxEl.textContent = "Error al iniciar el registro de tiempo.";
+                    isRunning = false;
+                }
+            }
+            updateTimerControls();
+        };
+
+        // --- Funciones de Proyectos ---
+        
+        /** Agrega un nuevo proyecto a Firestore. */
+        window.addProject = async () => {
+            if (!isAuthReady) {
+                messageBoxEl.textContent = "Error: Autenticación no completada.";
+                return;
+            }
+
+            const projectName = newProjectNameInput.value.trim();
+            const clientName = clientNameInput.value.trim();
+
+            if (projectName.length < 3) {
+                messageBoxEl.textContent = "El nombre del proyecto debe tener al menos 3 caracteres.";
+                return;
+            }
+            if (clientName.length < 3) {
+                messageBoxEl.textContent = "El nombre del cliente debe tener al menos 3 caracteres.";
+                return;
+            }
+
+            try {
+                await addDoc(collection(db, getUserCollectionPath('projects')), {
+                    name: projectName,
+                    clientName: clientName, // Incluir nombre del cliente
+                    createdAt: serverTimestamp(),
+                    userId: userId // Colaborador creador
+                });
+                
+                newProjectNameInput.value = '';
+                clientNameInput.value = '';
+                messageBoxEl.textContent = `Proyecto '${projectName}' para '${clientName}' agregado con éxito.`;
+                setTimeout(() => messageBoxEl.textContent = '', 3000);
+
+            } catch (e) {
+                console.error("Error al agregar proyecto:", e);
+                messageBoxEl.textContent = "Error al guardar el proyecto.";
+            }
+        };
+
+
+        // --- Listeners de Datos en Tiempo Real ---
+
+        /** Inicializa los listeners de onSnapshot para Proyectos y Logs. */
+        function setupRealtimeListeners() {
+            if (!db || !userId) return;
+
+            // Listener de Proyectos
+            onSnapshot(collection(db, getUserCollectionPath('projects')), (snapshot) => {
+                projects = [];
+                let htmlList = '';
+                
+                projectSelectEl.innerHTML = '<option value="" disabled selected>-- Seleccionar --</option>';
+
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data();
+                    const projectId = doc.id;
+                    // Almacenar todos los datos del proyecto, incluyendo clientName
+                    projects.push({ id: projectId, name: data.name, clientName: data.clientName });
+                    
+                    // Actualizar la lista de proyectos en la sección izquierda
+                    htmlList += `<div class="bg-indigo-50 p-3 rounded-lg text-gray-700">
+                                    <span class="font-bold truncate">${data.name}</span>
+                                    <span class="text-xs block text-gray-500">Cliente: ${data.clientName}</span>
+                                </div>`;
+
+                    // Actualizar el dropdown de selección de proyecto
+                    const option = document.createElement('option');
+                    option.value = projectId;
+                    option.textContent = `${data.name} (${data.clientName})`;
+                    projectSelectEl.appendChild(option);
+                });
+                
+                projectsListEl.innerHTML = htmlList || '<p class="text-gray-400 text-sm italic">No hay proyectos. Agrega uno.</p>';
+                
+                // Re-evaluar los controles del temporizador después de cargar los proyectos
+                updateTimerControls(); 
+            });
+
+
+            // Listener de Logs de Tiempo
+            onSnapshot(collection(db, getUserCollectionPath('logs')), async (snapshot) => {
+                let logs = [];
+                snapshot.docs.forEach(doc => {
+                    logs.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // 1. Ordenar localmente por hora de inicio (descendente)
+                logs.sort((a, b) => {
+                    const timeA = a.startTime?.toMillis() || 0;
+                    const timeB = b.startTime?.toMillis() || 0;
+                    return timeB - timeA; // Más reciente primero
+                });
+
+                // 2. Renderizar los logs y el resumen
+                renderTimeLogs(logs);
+                calculateAndRenderSummary(logs);
+            });
+        }
+        
+        /** Renderiza la tabla de registros de tiempo. */
+        function renderTimeLogs(logs) {
+            let logHtml = '';
+            
+            if (logs.length === 0) {
+                timeLogsEl.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-gray-500">No hay registros de tiempo todavía.</td></tr>';
+                return;
+            }
+
+            logs.forEach(log => {
+                const project = projects.find(p => p.id === log.projectId);
+                const projectName = project?.name || `[ID: ${log.projectId}]`;
+                const clientName = project?.clientName || 'N/A';
+                const collaboratorId = log.userId || 'N/A';
+                
+                const duration = formatTime(log.durationSeconds || 0);
+
+                const isRunningRow = log.durationSeconds === 0 && log.startTime ? 'bg-yellow-50 font-semibold' : 'hover:bg-gray-50';
+                
+                const isBillable = log.isBillable ? 
+                    `<span class="text-green-600 font-bold">Sí</span>` : 
+                    `<span class="text-red-500">No</span>`;
+
+                logHtml += `
+                    <tr class="${isRunningRow}">
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-600 truncate" title="${clientName}">${clientName}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-900 truncate" title="${projectName}">${projectName}</td>
+                        <td class="px-3 py-3 text-sm text-gray-700 truncate" title="${log.task}">${log.task}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-center">${isBillable}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-800 font-mono text-center">${duration}</td>
+                        <td class="px-3 py-3 whitespace-nowrap text-xs text-gray-500 hidden sm:table-cell" title="${collaboratorId}">${collaboratorId.substring(0, 8)}...</td>
+                    </tr>
+                `;
+            });
+
+            timeLogsEl.innerHTML = logHtml;
+        }
+
+        /** Calcula y muestra el resumen total y facturable. */
+        function calculateAndRenderSummary(logs) {
+            let totalSecondsLogged = 0;
+            let billableSecondsLogged = 0;
+
+            logs.forEach(log => {
+                const seconds = log.durationSeconds || 0;
+                totalSecondsLogged += seconds;
+                
+                if (log.isBillable) {
+                    billableSecondsLogged += seconds;
+                }
+            });
+
+            // TIEMPO REAL TOTAL
+            summaryTotalHmsEl.textContent = formatTime(totalSecondsLogged);
+            summaryTotalDaysEl.textContent = secondsToDays(totalSecondsLogged);
+            
+            // TIEMPO FACTURABLE
+            summaryBillableHmsEl.textContent = formatTime(billableSecondsLogged);
+            summaryBillableDaysEl.textContent = secondsToDays(billableSecondsLogged);
+        }
+
+        // Llama a updateTimerControls cada vez que cambian las entradas
+        projectSelectEl.addEventListener('change', updateTimerControls);
+        taskDescriptionEl.addEventListener('input', updateTimerControls);
+        isBillableCheckbox.addEventListener('change', updateTimerControls);
+
+    </script>
+</body>
+</html>
